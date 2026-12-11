@@ -2,10 +2,10 @@
   "name": "ai-router",
   "private": true,
   "type": "module",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests/ui",
-    "test": "node ../../tests/logic.mjs && node ../../tests/insights.mjs && node ../../tests/server.mjs && node ../../tests/hook-order.mjs",
+    "test": "node ../../tests/logic.mjs && node ../../tests/insights.mjs && node ../../tests/server.mjs && node ../../tests/native-fallback.mjs && node ../../tests/hook-order.mjs",
     "preview:ui": "vite --config tests/ui/vite.config.mts",
     "screenshots": "node ../../tests/screenshots.mjs"
   },
@@ -24,5 +24,8 @@
     "typescript": "^5.9.3",
     "vite": "^8.2.2",
     "zod": "^4.4.3"
+  },
+  "dependencies": {
+    "paseo-host-client": "npm:@getpaseo/client@0.20.2"
   }
 }

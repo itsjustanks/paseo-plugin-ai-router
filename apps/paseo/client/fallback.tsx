@@ -6,6 +6,7 @@ import {
   FALLBACK_MARK,
   FALLBACK_PENDING,
   fallbackSet,
+  fallbackComposer,
 } from "../shared/fallback";
 
 type Composer = {
@@ -31,7 +32,7 @@ const choices = [
     id: "on",
     label: "Allow paid Vercel fallback",
     description:
-      "Reopen this idle chat on the host’s subscription route. Vercel can bill after both quotas are exhausted.",
+      "Use ZeroSub first. Allow Vercel charges only after all Claude and Codex subscriptions reach their limits.",
   },
 ];
 const BIND = "ai-router.route-request";
@@ -100,6 +101,15 @@ export function registerPaidControl(
                   return;
                 }
                 await new Promise((done) => setTimeout(done, 100));
+              }
+              const { agentId } = await client.rpc(fallbackComposer, { nonce });
+              if (agentId) {
+                await client.rpc(fallbackSet, {
+                  agentId,
+                  enabled: item.id === "on",
+                  nonce,
+                });
+                return;
               }
               throw Error(
                 "Paseo could not identify this chat. Reopen its tab and try again.",

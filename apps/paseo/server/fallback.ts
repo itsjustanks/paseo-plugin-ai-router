@@ -7,9 +7,12 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   FALLBACK_MARK,
   FALLBACK_PENDING,
+  fallbackComposer,
   fallbackCheck,
   fallbackSet,
 } from "../shared/fallback";
+import { currentPool } from "./subscription-pool";
+import { gatewayRelay } from "./gateway-relay";
 import { readConnection, settingsDir } from "./store";
 
 const planSchema = z.object({
@@ -176,7 +179,18 @@ export function fallbackLaunch<R extends Session>(
     ] as const,
   };
 }
-export async function paidLaunch<R extends Session>(req: R) {
+const relay = gatewayRelay(async (id) => {
+  if (!existsSync(grantPath(id))) return null;
+  const { plan, apiKey } = await checkedRoute();
+  if ((await currentPool()) !== "exhausted" || !existsSync(grantPath(id)))
+    return null;
+  return { endpoint: plan.endpoint, combo: plan.combo, apiKey };
+});
+
+export async function paidLaunch<R extends Session>(
+  req: R,
+  pool = currentPool,
+) {
   if (
     req.purpose !== "interactive" ||
     req.background ||
@@ -185,8 +199,14 @@ export async function paidLaunch<R extends Session>(req: R) {
     !existsSync(grantPath(req.agentId))
   )
     return null;
-  const { plan, apiKey } = await checkedRoute();
-  return fallbackLaunch(req, plan, apiKey);
+  if ((await pool()) !== "exhausted") {
+    relay.revoke(req.agentId);
+    return null;
+  }
+  const { plan } = await checkedRoute();
+  if (!existsSync(grantPath(req.agentId))) return null;
+  const { endpoint, token } = await relay.open(req.agentId, req.provider);
+  return fallbackLaunch(req, { ...plan, endpoint }, token);
 }
 type Agent = {
   id: string;
@@ -204,11 +224,29 @@ type Ref = {
   reload(): Promise<unknown>;
   setMetadata(patch: Record<string, string | null>): Promise<unknown>;
 };
-export function registerFallback(server: PluginServerContext) {
+export function registerFallback(
+  server: PluginServerContext,
+  pool = currentPool,
+) {
   const changing = new Set<string>();
   server.handle(fallbackCheck, async () => {
     const { plan } = await checkedRoute();
-    return { combo: plan.combo, models: plan.models };
+    return { combo: plan.combo, models: plan.models, nativePool: await pool() };
+  });
+  server.handle(fallbackComposer, async ({ nonce }, { paseo }) => {
+    // setMetadata puts the clicked chat near the top even when the alert directory hasn't loaded it.
+    const page = await paseo.agents.list({
+      sort: [{ key: "updated_at", direction: "desc" }],
+      page: { limit: 100 },
+    });
+    const hits = page.entries
+      .map((entry) => entry.agent as Agent)
+      .filter(
+        (agent) =>
+          agent.metadata?.["ai-router.route-request"] === nonce &&
+          !agent.archivedAt,
+      );
+    return { agentId: hits.length === 1 ? hits[0].id : null };
   });
   server.handle(fallbackSet, async ({ agentId, enabled, nonce }, { paseo }) => {
     if (changing.has(agentId))
@@ -235,6 +273,7 @@ export function registerFallback(server: PluginServerContext) {
         throw Error(
           "Wait for this Claude or Codex chat to finish before changing its route.",
         );
+      const retrying = Boolean(agent.metadata?.[FALLBACK_PENDING]);
       const path = grantPath(agentId);
       await ref.setMetadata({ [FALLBACK_PENDING]: agentId });
       if (enabled) {
@@ -243,9 +282,14 @@ export function registerFallback(server: PluginServerContext) {
           mode: 0o700,
         });
         writeFileSync(path, "1\n", { mode: 0o600 });
-      } else rmSync(path, { force: true });
+      } else {
+        rmSync(path, { force: true });
+        relay.revoke(agentId);
+      }
       try {
-        await ref.reload();
+        // Arming an ordinary chat with headroom only records consent.
+        if (!enabled || retrying || (await pool()) === "exhausted")
+          await ref.reload();
         await ref.setMetadata({
           [FALLBACK_MARK]: enabled ? agentId : null,
           [FALLBACK_PENDING]: null,
@@ -261,4 +305,67 @@ export function registerFallback(server: PluginServerContext) {
       changing.delete(agentId);
     }
   });
+  const stop = server.on("agent.turn_ended", async (event, { paseo }) => {
+    const id = event.agent.id;
+    if (
+      !z.string().uuid().safeParse(id).success ||
+      !["claude", "codex"].includes(event.agent.provider) ||
+      !existsSync(grantPath(id)) ||
+      changing.has(id)
+    )
+      return;
+    const onGateway = relay.active(id);
+    if (
+      !onGateway &&
+      (event.outcome.kind !== "failed" || !quotaFailure(event.outcome.error))
+    )
+      return;
+    changing.add(id);
+    try {
+      const exhausted = (await pool()) === "exhausted";
+      if (exhausted === onGateway) return;
+      const ref = paseo.agents.ref(id) as unknown as Ref;
+      // A turn-end notification can precede the idle snapshot. Never stop an active turn or replay its prompt.
+      for (const wait of [0, 250, 750]) {
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        const agent = (await ref.refresh())?.agent;
+        if (
+          !agent ||
+          agent.archivedAt ||
+          agent.background ||
+          agent.backgroundWork?.count ||
+          agent.pendingPermissions?.length ||
+          !existsSync(grantPath(id))
+        )
+          return;
+        if (!agent.activeTurn && ["idle", "error"].includes(agent.status)) {
+          await ref.reload();
+          return;
+        }
+      }
+    } catch {
+      // Keep delivery user-controlled. Reopening an idle session rechecks the pool and the policy.
+    } finally {
+      changing.delete(id);
+    }
+  });
+  const archive = server.on("agent.archived", ({ agent }) =>
+    relay.revoke(agent.id),
+  );
+  return () => {
+    stop?.();
+    archive?.();
+    relay.close();
+  };
+}
+
+export function quotaFailure(error: { message: string; code?: string }) {
+  return (
+    /^(usage_limit_reached|quota_exhausted|subscription_limit_reached)$/.test(
+      error.code ?? "",
+    ) ||
+    /(?:you(?:['’]ve| have) (?:hit|reached) your (?:usage |5-hour |session |weekly )?limit|the usage limit has been reached|Claude AI usage limit reached|subscription usage limit reached|"type"\s*:\s*"usage_limit_reached")/i.test(
+      error.message,
+    )
+  );
 }

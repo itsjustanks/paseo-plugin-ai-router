@@ -1,5 +1,17 @@
 {
   "id": "ai-router",
   "description": "Send your Paseo chats through your team's shared AI router (OmniRoute), and see its accounts, models and usage in one place.",
-  "requirements": { "paseo": ">=0.9.0" }
+  "requirements": {
+    "paseo": ">=0.9.0"
+  },
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund"
+    ]
+  ]
 }
