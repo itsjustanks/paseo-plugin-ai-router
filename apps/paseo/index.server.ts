@@ -100,7 +100,7 @@ export default function contribute(server: PluginServerContext) {
   // panel's own apply call and the 5-minute check cover them.
   const settings = server.registerSettings(routingSettings) as unknown as { subscribe?: (listener: () => void) => () => void } | undefined;
   const unsubscribe = typeof settings?.subscribe === "function" ? settings.subscribe(() => recheckSoon()) : null;
-  registerFallback(server);
+  const stopFallback = registerFallback(server);
   registerRoutingHooks(server);
   server.handle(status, safe(active(handleStatus)));
   server.handle(connectionTest, safe(active(handleConnectionTest)));
@@ -143,6 +143,7 @@ export default function contribute(server: PluginServerContext) {
   // Also checks the AI Router provider once at load, with no Paseo handle yet (see server/provider.ts).
   const stop = startAutoSync();
   return () => {
+    stopFallback();
     stop();
     unsubscribe?.();
   };

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0
+
+- Paid fallback is a per-chat companion to ZeroSub. Native subscriptions run first, with a fresh quota check before gateway requests.
+
 ## 0.23.0
 
 - Native Claude and Codex chats gain an optional paid fallback control on hosts with a verified quota-only OmniRoute plan. Changes apply to one idle chat through Paseo's session reload.

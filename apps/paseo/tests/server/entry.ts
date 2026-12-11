@@ -40,4 +40,7 @@ export { parseComboMembers } from "../../shared/routers/omniroute/parsers";
 export { forgetSessionLog, readSessionLog } from "../../server/store";
 export { accountKey, accountReport, discoverUsage, fetchUsage, hashAccountKey, registerUsage, toneFromUsedPct, unavailable, usageSourceRegistered, windowFromUsedPct, READ_TOKEN_NEEDED, SETUP_NEEDED, USAGE_SOURCE_ID } from "../../server/usage";
 export { default as contributeServer } from "../../index.server";
-export { fallbackLaunch, verifyCombo } from "../../server/fallback";
+export { fallbackLaunch, verifyCombo, registerFallback, paidLaunch } from "../../server/fallback";
+export { currentPool, subscriptionPool } from "../../server/subscription-pool";
+export { gatewayRelay } from "../../server/gateway-relay";
+export { quotaFailure } from "../../server/fallback";

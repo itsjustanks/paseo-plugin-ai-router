@@ -491,9 +491,15 @@ npm test   # pure logic; parsers against real OmniRoute responses (tests/fixture
 ### Paid Vercel fallback for one chat
 
 On a configured host, open the routing control beside the model picker in an idle
-Claude or Codex chat and select **Allow paid Vercel fallback**. Paseo reopens that
-chat with its existing provider, model selection and history. OmniRoute executes
-the host's ordered subscription combo. Its final Vercel step can incur charges.
+Claude or Codex chat and select **Allow paid Vercel fallback**. This saves permission for this chat. ZeroSub continues to select the native account.
+AI Router checks the enabled Claude and Codex subscriptions on the owning host.
+It reopens an idle chat for the gateway only when recent provider readings show
+that every participating subscription has exhausted a family-wide quota. Its
+local relay checks again before each request. OmniRoute then tries its two
+subscription routes before its paid Vercel route. Missing or stale readings
+keep spending blocked. Retry a failed message in the same chat after the route
+changes. The plugin never resends it. A chat created by a ZeroSub handoff needs
+its own opt-in.
 Select **Vercel fallback off** to reopen the chat with its normal provider route.
 A reload error leaves a retry indicator. Finish any active turn before switching.
 
