@@ -201,6 +201,22 @@ await new Promise((resolve) => dead.close(resolve));
 let passed = 0;
 try {
   const server = await import(join(plugin, "node_modules", ".cache", "server-test", "entry.mjs"));
+  // Both CLI wrappers keep the requested model on the wire and pin only the routing header.
+  const plan = { endpoint: "https://example.invalid", combo: "quota-only", models: ["cc/opus", "cx/sol", "vag/sol"] };
+  const members = plan.models.map((model, i) => ({kind:"model",model,providerId:model.split("/")[0],fallbackOnlyOnQuotaExhaustion:i<2}));
+  const fixture = models => ({combos:[{name:plan.combo,strategy:"priority",config:{},models}]});
+  server.verifyCombo(plan,fixture(members));
+  for (const unsafe of [members.slice(1), [...members].reverse(), members.map((m,i)=>i===1?{...m,fallbackOnlyOnQuotaExhaustion:false}:m)]) {
+    assert.throws(()=>server.verifyCombo(plan,fixture(unsafe)));
+  }
+  for (const provider of ["claude","codex"]) {
+    const req = {provider, agentId:"example", purpose:"interactive",env:{KEEP:"yes"}};
+    const routed = server.fallbackLaunch(req,plan,KEY);
+    assert.equal(routed.env.KEEP,"yes");
+    assert.equal(routed.wrap.join(" ").includes(KEY),false);
+    assert.throws(()=>server.fallbackLaunch({...req,wrap:["/bin/false"]},plan,KEY));
+  }
+  passed++;
   let providers = {};
   const patches = [];
   const paseo = {

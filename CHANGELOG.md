@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0
+
+- Native Claude and Codex chats gain an optional paid fallback control on hosts with a verified quota-only OmniRoute plan. Changes apply to one idle chat through Paseo's session reload.
+
 ## 0.22.3 — 2026-10-10
 
 - Codex accounts with one weekly quota now show “Weekly limit”, including when OmniRoute calls it a five-hour window. The weekly quota is the account’s summary.

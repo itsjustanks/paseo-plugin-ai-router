@@ -1,4 +1,5 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { registerPaidControl } from "./client/fallback";
 import { createAlertStore, registerRouterAlerts } from "./client/alerts";
 import { registerRouterCommands } from "./client/commands";
 import { registerRouterErrors } from "./client/router-errors";
@@ -35,11 +36,14 @@ export default function contribute(client: PluginClientContext) {
   // 0.18.0: "Sync models" and "Check router" from the Command Center, and /ai-router in chats.
   const commands = registerRouterCommands(client, open);
   // A chip on a chat only while the router can't serve it ("Router down", "Claude paused"); pressing it opens AI Router.
-  const stopAlerts = registerRouterAlerts(client, createAlertStore(), () => openMainScreen(client, MAIN_SCREEN));
+  const store = createAlertStore();
+  const stopPaid = registerPaidControl(client, store);
+  const stopAlerts = registerRouterAlerts(client, store, () => openMainScreen(client, MAIN_SCREEN));
   // 0.19.0: OmniRoute's errors in a routed chat become a plain card (the original text under Details).
   const errors = registerRouterErrors(client, () => openMainScreen(client, MAIN_SCREEN, { tab: "accounts" }));
   return () => {
     stopAlerts();
+    stopPaid?.();
     for (const cleanup of [...commands, ...errors]) cleanup();
   };
 }
