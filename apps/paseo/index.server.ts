@@ -70,6 +70,7 @@ import {
 } from "./server/handlers";
 import { handleUpdates } from "./server/updates";
 import { handleAlerts, handleChatRoute } from "./server/alerts";
+import { registerFallback } from "./server/fallback";
 import { registerRoutingHooks } from "./server/hooks";
 import { noteActivity, recheckSoon, startAutoSync } from "./server/provider";
 import { registerUsage } from "./server/usage";
@@ -99,6 +100,7 @@ export default function contribute(server: PluginServerContext) {
   // panel's own apply call and the 5-minute check cover them.
   const settings = server.registerSettings(routingSettings) as unknown as { subscribe?: (listener: () => void) => () => void } | undefined;
   const unsubscribe = typeof settings?.subscribe === "function" ? settings.subscribe(() => recheckSoon()) : null;
+  registerFallback(server);
   registerRoutingHooks(server);
   server.handle(status, safe(active(handleStatus)));
   server.handle(connectionTest, safe(active(handleConnectionTest)));

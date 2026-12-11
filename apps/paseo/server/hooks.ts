@@ -2,6 +2,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import type { Status } from "../shared/contracts";
 import { CODEX_ROUTER_PROVIDER_ID, connectionProblem, routeBuiltinCodex, routeSession, sessionKind, withSessionHeader, type SessionKind } from "../shared/logic";
+import { paidLaunch } from "./fallback";
 import { agentOpened, forgetAgent } from "./alerts";
 import { noteActivity } from "./provider";
 import { adapterFor } from "./routers";
@@ -37,6 +38,8 @@ export function registerRoutingHooks(server: PluginServerContext): void {
   server.before("agent.session_open", async ({ request }, context) => {
     noteActivity(context.paseo);
     agentOpened(request.agentId);
+    const paid = await paidLaunch(request);
+    if (paid) return paid;
     if (request.provider === "codex") return builtinCodex(request, context.paseo);
     const kind = sessionKind(request.provider);
     if (!kind) return request;

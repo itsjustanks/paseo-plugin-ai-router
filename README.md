@@ -487,3 +487,21 @@ npm test   # pure logic; parsers against real OmniRoute responses (tests/fixture
            # code against a fake OmniRoute, including a router that is down, one that hangs and a
            # broken connection.json; and a hook-order render check of every tab at every access tier
 ```
+
+### Paid Vercel fallback for one chat
+
+On a configured host, open the routing control beside the model picker in an idle
+Claude or Codex chat and select **Allow paid Vercel fallback**. Paseo reopens that
+chat with its existing provider, model selection and history. OmniRoute executes
+the host's ordered subscription combo. Its final Vercel step can incur charges.
+Select **Vercel fallback off** to reopen the chat with its normal provider route.
+A reload error leaves a retry indicator. Finish any active turn before switching.
+
+For Paseo 0.20.2 on Linux or macOS, the host owner configures
+`quota-fallback.json` beside AI Router's connection settings. It contains
+`endpoint` (the exact saved HTTPS endpoint), `combo` (the route name), and
+`models` (three ordered route IDs with prefixes `cc/`, `cx/`, `vag/`).
+Each opted-in interactive session checks the priority combo, both quota gates,
+and the inference key's routing policy. This requires read access to the router's
+combo and key metadata. The native Codex launcher must accept its standard
+`app-server -c` configuration options. Host-wide routing settings are independent.
